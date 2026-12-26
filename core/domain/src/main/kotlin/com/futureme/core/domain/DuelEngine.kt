@@ -47,8 +47,10 @@ class DuelEngine(
         zoneId: ZoneId = ZoneId.systemDefault()
     ): DayDuelSummary {
         val currentState = projectionEngine.project(events)
+        val supersededIds = events.mapNotNull { it.supersedesEventId }.toSet()
+        // Keep full ordered stream here so computeRivalTargetAtStartOfDay filters recordedAtUtc < dayStartUtc
+        // BEFORE resolving supersedesEventId.
         val orderedEvents = events
-            .filter { env -> env.id !in events.mapNotNull { it.supersedesEventId }.toSet() }
             .sortedWith(compareBy<EventEnvelope> { it.sequenceOrder }.thenBy { it.recordedAtUtc })
 
         val targetDateIso = targetDate.toString()
@@ -87,6 +89,8 @@ class DuelEngine(
             val lastLoggedQty = dayLogs.maxByOrNull { it.occurredAtUtc }?.quantity
 
             val recordedAtByActivity = orderedEvents
+                .asSequence()
+                .filter { it.id !in supersededIds }
                 .mapNotNull { env ->
                     val payload = env.payload as? EventPayload.ActivityLogged ?: return@mapNotNull null
                     payload.activityId to env.recordedAtUtc
@@ -113,7 +117,7 @@ class DuelEngine(
             val locked = lockedByChallenge[challenge.id]
             val rivalTarget = locked?.rivalTarget
                 ?: computeRivalTargetAtStartOfDay(
-                    orderedValidEvents = orderedEvents,
+                    orderedAllEvents = orderedEvents,
                     challengeId = challenge.id,
                     targetDate = targetDate,
                     zoneId = zoneId
@@ -177,9 +181,7 @@ class DuelEngine(
         zoneId: ZoneId = ZoneId.systemDefault()
     ): List<EventEnvelope> {
         val state = projectionEngine.project(events)
-        val superseded = events.mapNotNull { it.supersedesEventId }.toSet()
-        val orderedValid = events
-            .filter { it.id !in superseded }
+        val orderedAllEvents = events
             .sortedWith(compareBy<EventEnvelope> { it.sequenceOrder }.thenBy { it.recordedAtUtc })
 
         val targetDateIso = targetDate.toString()
@@ -198,7 +200,7 @@ class DuelEngine(
             if (createdDate == targetDate && !challenge.countTodayEnabled) continue
 
             val (computedTarget, settingsVersion) = computeRivalTargetAtStartOfDay(
-                orderedValidEvents = orderedValid,
+                orderedAllEvents = orderedAllEvents,
                 challengeId = challenge.id,
                 targetDate = targetDate,
                 zoneId = zoneId
@@ -227,15 +229,15 @@ class DuelEngine(
      * Returns Pair(rivalTarget, settingsVersionNumber), or null if mission did not exist / not active.
      */
     internal fun computeRivalTargetAtStartOfDay(
-        orderedValidEvents: List<EventEnvelope>,
+        orderedAllEvents: List<EventEnvelope>,
         challengeId: String,
         targetDate: LocalDate,
         zoneId: ZoneId
     ): Pair<Double, Int>? {
         val dayStartUtc = targetDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-        // Step 1: Isolate events recorded strictly before dayStartUtc
-        val priorEvents = orderedValidEvents.filter { it.recordedAtUtc < dayStartUtc }
+        // Step 1: Isolate events recorded strictly before dayStartUtc BEFORE resolving supersedes
+        val priorEvents = orderedAllEvents.filter { it.recordedAtUtc < dayStartUtc }
         val priorState = projectionEngine.project(priorEvents)
         var snapshotChallenge = priorState.challenges.firstOrNull { it.id == challengeId }
 
@@ -243,10 +245,10 @@ class DuelEngine(
             .filter { it.challengeId == challengeId }
 
         // Creation-day exception (Fix #4): If created ON targetDate with countTodayEnabled = true,
-        // there are no prior settings before midnight — use its creation-time settings.
+        // there are no prior settings before midnight — use settings active when Count Today locks.
         val isCreationDayOptIn: Boolean
         if (snapshotChallenge == null) {
-            val currentState = projectionEngine.project(orderedValidEvents)
+            val currentState = projectionEngine.project(orderedAllEvents)
             val createdToday = currentState.challenges.firstOrNull { ch ->
                 ch.id == challengeId &&
                     TimezoneDateRange.toLocalDate(ch.createdAtUtc, zoneId.id) == targetDate &&
