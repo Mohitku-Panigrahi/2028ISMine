@@ -1,0 +1,39 @@
+# Gradle & Android
+.gradle/
+build/
+*/build/
+*/*/build/
+local.properties
+*.iml
+.idea/
+.cxx/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+*.jks
+
+# Original user reference photographs & staging artwork (NEVER commit or package)
+Images/*.jpeg
+Images/*.jpg
+Images/*.png
+Images/*.webp
+design_assets/staging/
+design_assets/approved/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+.kotlin/
+*.db
+*.db-wal
+*.db-shm
+*backup*.json
+*.jks
+*.keystore
+Images/

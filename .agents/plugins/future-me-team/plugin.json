@@ -1,0 +1,11 @@
+{
+  "name": "future-me-team",
+  "displayName": "Future Me Engineering Team",
+  "version": "1.0.0",
+  "description": "Scoped specialist subagents for building the Future Me native Android personal transformation OS.",
+  "suggestedPrompts": [
+    "Review the Room schema and append-only event log design",
+    "Audit the Today screen UI for accessibility and token compliance",
+    "Verify Health Connect deduplication against manual logs"
+  ]
+}
