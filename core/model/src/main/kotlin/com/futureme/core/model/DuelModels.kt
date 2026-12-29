@@ -115,3 +115,136 @@ data class DayDuelSummary(
     val hasAnyBackfilledEntry: Boolean,
     val hasBackdatedIllness: Boolean
 )
+
+enum class TimeOfDayBucket {
+    MORNING,
+    AFTERNOON,
+    EVENING
+}
+
+enum class BriefingVariant {
+    EMPTY_NO_MISSIONS,
+    REST_DAY,
+    MILESTONE,
+    SETBACK_RECOVERY,
+    PROGRESS_DUEL
+}
+
+enum class LaunchGateState {
+    READY,
+    FIRST_LAUNCH,
+    UPGRADE_SETUP,
+    DAILY_BRIEFING
+}
+
+data class DailyBriefing(
+    val dateIso: String,
+    val timeBucket: TimeOfDayBucket,
+    val greeting: String,
+    val personaMode: PersonaMode,
+    val variant: BriefingVariant,
+    val headline: String,
+    val challengePrompt: String,
+    val primaryMissionId: String? = null,
+    val primaryMissionTitle: String? = null,
+    val rivalTargetText: String? = null,
+    val factsSummary: String
+)
+
+enum class IndianBmiCategory(val label: String) {
+    UNDERWEIGHT("Underweight (< 18.5)"),
+    NORMAL("Normal (18.5–22.9)"),
+    OVERWEIGHT("Overweight (23.0–24.9 · Indian cut-off)"),
+    OBESE("Obese (>= 25.0 · Indian cut-off)")
+}
+
+data class BodyStatsSummary(
+    val latestWeightKg: Double? = null,
+    val latestHeightCm: Double? = null,
+    val weightDeltaKg: Double? = null,
+    val recentWeights: List<BodyMeasurementRecord> = emptyList(),
+    val bmi: Double? = null,
+    val bmiCategory: IndianBmiCategory? = null,
+    val disclaimer: String = "BMI is a rough screening number that cannot separate muscle from fat or diagnose health conditions."
+)
+
+enum class SorenessRestGuidance(val label: String) {
+    TRAIN_NORMAL("0 · Train normally"),
+    LIGHTER_FINE("1 · Lighter activity is fine"),
+    SUGGEST_REST("2–3 · Consider resting this muscle"),
+    URGENT_MEDICAL_CARE("Urgent · Stop and seek medical care")
+}
+
+data class ZoneSorenessGuidance(
+    val zone: BodyZone,
+    val score: Int,
+    val guidance: SorenessRestGuidance,
+    val suggestedMissionIds: List<String> = emptyList()
+)
+
+data class WorkedAndSoreSummary(
+    val workedZonesRecently: List<BodyZone> = emptyList(),
+    val sorenessLogToday: MuscleSorenessRecord? = null,
+    val zoneGuidance: List<ZoneSorenessGuidance> = emptyList(),
+    val suggestedRestMissionIds: List<String> = emptyList(),
+    val requiresUrgentMedicalCare: Boolean = false,
+    val urgentMedicalMessage: String? = null
+)
+
+data class BenchmarkComparison(
+    val key: String,
+    val title: String,
+    val category: ActivityCategory,
+    val unitLabel: String,
+    val baseline: ComparableBenchmarkRecord? = null,
+    val latest: ComparableBenchmarkRecord,
+    val absoluteDelta: Double? = null,
+    val daysBetween: Long? = null,
+    val legendTarget: Double? = null,
+    val legendLabel: String? = null,
+    val isComparable: Boolean,
+    val sufficiencyNote: String
+)
+
+data class EvolutionOverview(
+    val activitySummary: String,
+    val consistencySummary: String,
+    val activeDays28d: Int,
+    val wonDuels28d: Int,
+    val restDays28d: Int,
+    val improvementComparisons: List<BenchmarkComparison>,
+    val hasComparableImprovementData: Boolean,
+    val separationDisclaimer: String = "Activity (what you did), Consistency (how often), and Improvement (comparable benchmarks) are tracked separately. No overall life score."
+)
+
+data class BookDayPage(
+    val dateIso: String,
+    val duelResult: DayResult? = null,
+    val activities: List<ActivityRecord> = emptyList(),
+    val sorenessRecord: MuscleSorenessRecord? = null,
+    val userReflection: BookReflectionRecord? = null,
+    val autoSummaryText: String,
+    val hasBackfilledOrBackdatedNote: Boolean = false
+)
+
+enum class MomentumDayBadgeStatus {
+    CONQUERED,
+    REST,
+    SHIELD_SAVED,
+    MISSED,
+    OPEN,
+    NO_DATA
+}
+
+data class MomentumDayBadge(
+    val dateIso: String,
+    val status: MomentumDayBadgeStatus
+)
+
+data class MomentumSummary(
+    val currentMomentumDays: Int = 0,
+    val shieldsAvailable: Int = 0,
+    val maxShields: Int = 2,
+    val daysUntilNextShield: Int = 7,
+    val recentDayBadges: List<MomentumDayBadge> = emptyList()
+)

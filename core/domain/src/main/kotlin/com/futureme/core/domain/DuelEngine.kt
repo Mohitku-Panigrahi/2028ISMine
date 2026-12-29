@@ -12,6 +12,9 @@ import com.futureme.core.model.EventSource
 import com.futureme.core.model.EventType
 import com.futureme.core.model.MissionDuelDayState
 import com.futureme.core.model.MissionDayStatus
+import com.futureme.core.model.MomentumDayBadge
+import com.futureme.core.model.MomentumDayBadgeStatus
+import com.futureme.core.model.MomentumSummary
 import com.futureme.core.model.RestDayRecord
 import com.futureme.core.model.RestReason
 import java.time.LocalDate
@@ -69,6 +72,7 @@ class DuelEngine(
         val missionStates = mutableListOf<MissionDuelDayState>()
 
         for (challenge in currentState.challenges) {
+            if (challenge.status == ChallengeStatus.DELETED) continue
             if (!wasMissionPresentOnOrBefore(challenge, targetDate, zoneId)) continue
             if (challenge.status != ChallengeStatus.ACTIVE && challenge.status != ChallengeStatus.COMPLETED) {
                 // Only evaluate active missions (or missions completed via today's/targetDate's logs)
@@ -342,6 +346,169 @@ class DuelEngine(
         val peakCeil = if (highestRollingAvg > 0.0) ceil(highestRollingAvg) else 0.0
         val rivalTarget = max(ceil(startingTarget), peakCeil)
         return rivalTarget to versionNum
+    }
+
+    private fun evaluateDayFromState(
+        currentState: ProjectedState,
+        orderedEvents: List<EventEnvelope>,
+        supersededIds: Set<String>,
+        targetDate: LocalDate,
+        today: LocalDate,
+        zoneId: ZoneId
+    ): DayDuelSummary {
+        val targetDateIso = targetDate.toString()
+        val lockedByChallenge = currentState.dailyTargets
+            .filter { it.dateIso == targetDateIso }
+            .associateBy { it.challengeId }
+        val validRestOnDay = currentState.restDays
+            .filter { it.dateIso == targetDateIso && it.isValidOnDay }
+        val wholeDayRest = validRestOnDay.firstOrNull { it.challengeId == null }
+        val missionRestById = validRestOnDay
+            .filter { it.challengeId != null }
+            .associateBy { it.challengeId!! }
+
+        val missionStates = mutableListOf<MissionDuelDayState>()
+        for (challenge in currentState.challenges) {
+            if (challenge.status == ChallengeStatus.DELETED) continue
+            if (!wasMissionPresentOnOrBefore(challenge, targetDate, zoneId)) continue
+            if (challenge.status != ChallengeStatus.ACTIVE && challenge.status != ChallengeStatus.COMPLETED) {
+                val completedLocal = challenge.completedQuantity >= challenge.targetQuantity
+                if (!completedLocal) continue
+            }
+            val createdDate = TimezoneDateRange.toLocalDate(challenge.createdAtUtc, zoneId.id)
+            val eligibleForDuelOnDay = if (createdDate == targetDate) challenge.countTodayEnabled else true
+            val actualQty = currentState.activities
+                .filter { act ->
+                    !act.isSuperseded &&
+                        act.challengeId == challenge.id &&
+                        TimezoneDateRange.toLocalDate(act.occurredAtUtc, act.zoneId) == targetDate
+                }
+                .sumOf { it.quantity }
+            val missionRest = wholeDayRest ?: missionRestById[challenge.id]
+            val locked = lockedByChallenge[challenge.id]
+            val rivalTarget = locked?.rivalTarget
+                ?: EventProjectionEngine.deriveEffectiveStartingTarget(challenge)
+            val status = when {
+                !eligibleForDuelOnDay -> MissionDayStatus.EXCLUDED_STARTS_TOMORROW
+                missionRest != null -> MissionDayStatus.REST
+                actualQty >= rivalTarget -> MissionDayStatus.WON
+                targetDate.isBefore(today) -> MissionDayStatus.LOST
+                else -> MissionDayStatus.OPEN
+            }
+            missionStates += MissionDuelDayState(
+                challenge = challenge,
+                dateIso = targetDateIso,
+                savedRivalTarget = rivalTarget,
+                actualQuantity = actualQty,
+                lastLoggedQuantity = null,
+                status = status,
+                hasBackfilledLog = false,
+                hasLateAutoSync = false,
+                restRecord = missionRest
+            )
+        }
+        val duelMissions = missionStates.filter { it.status != MissionDayStatus.EXCLUDED_STARTS_TOMORROW }
+        val result = when {
+            duelMissions.isEmpty() -> if (wholeDayRest != null) DayResult.REST else DayResult.NO_RESULT
+            wholeDayRest != null || duelMissions.all { it.status == MissionDayStatus.REST } -> DayResult.REST
+            duelMissions.filter { it.status != MissionDayStatus.REST }.all { it.status == MissionDayStatus.WON } -> DayResult.WIN
+            targetDate.isBefore(today) -> DayResult.LOSS
+            else -> DayResult.IN_PROGRESS
+        }
+        return DayDuelSummary(
+            dateIso = targetDateIso,
+            result = result,
+            missionStates = missionStates,
+            wholeDayRest = wholeDayRest,
+            hasAnyBackfilledEntry = false,
+            hasBackdatedIllness = false
+        )
+    }
+
+    /**
+     * Evaluates zero-guilt Momentum & Garrison Shields across user history up to [today].
+     * - WIN / logged active day -> +1 momentum (earns 1 Rest Shield per 7 conquered days, max 2).
+     * - REST -> preserves momentum without consuming a shield.
+     * - Past LOSS -> auto-absorbs 1 shield if available before resetting momentum to 0.
+     */
+    fun evaluateMomentum(
+        events: List<EventEnvelope>,
+        today: LocalDate,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): MomentumSummary {
+        val state = projectionEngine.project(events)
+        val supersededIds = events.mapNotNull { it.supersedesEventId }.toSet()
+        val orderedEvents = events
+            .sortedWith(compareBy<EventEnvelope> { it.sequenceOrder }.thenBy { it.recordedAtUtc })
+
+        val validLogs = state.activities.filter { !it.isSuperseded && it.quantity > 0.0 }
+        val activeDaysByDate = validLogs
+            .map { TimezoneDateRange.toLocalDate(it.occurredAtUtc, it.zoneId) }
+            .toSet()
+
+        val earliestChallengeDate = state.challenges
+            .filter { it.status != ChallengeStatus.DELETED }
+            .minOfOrNull { TimezoneDateRange.toLocalDate(it.createdAtUtc, zoneId.id) }
+        val earliestLogDate = activeDaysByDate.minOrNull()
+        val startDate = listOfNotNull(earliestChallengeDate, earliestLogDate).minOrNull()
+            ?: return MomentumSummary()
+
+        var momentum = 0
+        var shields = 0
+        var winBucket = 0
+        val badgesByDate = mutableMapOf<LocalDate, MomentumDayBadgeStatus>()
+
+        var d = startDate
+        while (!d.isAfter(today)) {
+            val daySummary = evaluateDayFromState(state, orderedEvents, supersededIds, d, today, zoneId)
+            val hasLog = d in activeDaysByDate
+            val status = when (daySummary.result) {
+                DayResult.WIN -> {
+                    momentum += 1
+                    winBucket += 1
+                    if (winBucket % 7 == 0 && shields < 2) shields += 1
+                    MomentumDayBadgeStatus.CONQUERED
+                }
+                DayResult.REST -> MomentumDayBadgeStatus.REST
+                DayResult.LOSS -> {
+                    if (shields > 0) {
+                        shields -= 1
+                        MomentumDayBadgeStatus.SHIELD_SAVED
+                    } else {
+                        momentum = 0
+                        winBucket = 0
+                        MomentumDayBadgeStatus.MISSED
+                    }
+                }
+                DayResult.IN_PROGRESS -> MomentumDayBadgeStatus.OPEN
+                DayResult.NO_RESULT -> if (hasLog) {
+                    momentum += 1
+                    winBucket += 1
+                    if (winBucket % 7 == 0 && shields < 2) shields += 1
+                    MomentumDayBadgeStatus.CONQUERED
+                } else {
+                    MomentumDayBadgeStatus.NO_DATA
+                }
+            }
+            badgesByDate[d] = status
+            d = d.plusDays(1L)
+        }
+
+        val recent = (27L downTo 0L).map { offset ->
+            val date = today.minusDays(offset)
+            MomentumDayBadge(
+                dateIso = date.toString(),
+                status = badgesByDate[date] ?: MomentumDayBadgeStatus.NO_DATA
+            )
+        }
+        val untilNext = if (shields >= 2) 0 else (7 - (winBucket % 7))
+        return MomentumSummary(
+            currentMomentumDays = momentum,
+            shieldsAvailable = shields,
+            maxShields = 2,
+            daysUntilNextShield = untilNext,
+            recentDayBadges = recent
+        )
     }
 
     private fun wasMissionPresentOnOrBefore(

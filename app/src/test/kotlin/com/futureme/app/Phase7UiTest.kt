@@ -44,7 +44,7 @@ class Phase7UiTest {
             )
         )
         val drawableRes = CharacterArtworkMapper.resolve(profile)
-        assertEquals(R.drawable.anime_dark_study, drawableRes)
+        assertEquals(R.drawable.aot_bg_sortie_titan, drawableRes)
 
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1.0f, fontScale = 1.5f)) {

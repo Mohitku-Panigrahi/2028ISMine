@@ -11,9 +11,12 @@ import com.futureme.core.data.repository.TimerRepositoryImpl
 import com.futureme.core.domain.ActivityRepository
 import com.futureme.core.domain.BackupRepository
 import com.futureme.core.domain.BodyAnatomyAnalyzer
+import com.futureme.core.domain.BodySorenessAndStatsEngine
+import com.futureme.core.domain.BookAndBenchmarksEngine
 import com.futureme.core.domain.ChallengeRepository
 import com.futureme.core.domain.CharacterEvolutionEngine
 import com.futureme.core.domain.CharacterPolicyEngine
+import com.futureme.core.domain.DailyBriefingEngine
 import com.futureme.core.domain.DuelEngine
 import com.futureme.core.domain.DuelProjectionRepository
 import com.futureme.core.domain.EventProjectionEngine
@@ -135,6 +138,22 @@ object DataModule {
     @Singleton
     fun provideDuelEngine(projectionEngine: EventProjectionEngine): DuelEngine =
         DuelEngine(projectionEngine)
+
+    @Provides
+    @Singleton
+    fun provideDailyBriefingEngine(
+        duelEngine: DuelEngine,
+        projectionEngine: EventProjectionEngine
+    ): DailyBriefingEngine = DailyBriefingEngine(duelEngine, projectionEngine)
+
+    @Provides
+    @Singleton
+    fun provideBodySorenessAndStatsEngine(): BodySorenessAndStatsEngine = BodySorenessAndStatsEngine()
+
+    @Provides
+    @Singleton
+    fun provideBookAndBenchmarksEngine(duelEngine: DuelEngine): BookAndBenchmarksEngine =
+        BookAndBenchmarksEngine(duelEngine)
 }
 
 @Module

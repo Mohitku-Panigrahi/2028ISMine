@@ -20,7 +20,8 @@ enum class ChallengeStatus {
     ACTIVE,
     PAUSED,
     COMPLETED,
-    ABANDONED
+    ABANDONED,
+    DELETED
 }
 
 @Serializable

@@ -1,0 +1,40 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Chamfered Survey Corps Shield Backing -->
+    <path
+        android:fillColor="#141917"
+        android:pathData="M34,24 L74,24 L84,34 L84,64 L54,86 L24,64 L24,34 Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#D4A359" />
+
+    <!-- Inner Emerald Faction Core -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M38,29 L70,29 L78,37 L78,61 L54,79 L30,61 L30,37 Z" />
+
+    <!-- Crossed Ultrahard ODM Steel Blades (behind wings) -->
+    <path
+        android:fillColor="#9BA69B"
+        android:pathData="M32,72 L72,30 L75,33 L35,75 Z" />
+    <path
+        android:fillColor="#E8E0CE"
+        android:pathData="M76,72 L36,30 L33,33 L73,75 Z" />
+
+    <!-- Left Wing (Silver Steel) -->
+    <path
+        android:fillColor="#E8E0CE"
+        android:pathData="M53,66 L41,58 L33,44 L37,42 L45,51 L38,37 L43,35 L50,47 L46,32 L52,32 L53,54 Z" />
+
+    <!-- Right Wing (Flare Emerald-White Accent) -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M55,66 L67,58 L75,44 L71,42 L63,51 L70,37 L65,35 L58,47 L62,32 L56,32 L55,54 Z" />
+
+    <!-- Center Gold Flare Diamond Anchor -->
+    <path
+        android:fillColor="#D4A359"
+        android:pathData="M54,48 L59,54 L54,60 L49,54 Z" />
+</vector>

@@ -174,7 +174,7 @@ class Phase9To14UiTest {
             }
         }
 
-        composeRule.onNodeWithText("Quest Board").assertIsDisplayed()
+        composeRule.onNodeWithText("Missions").assertIsDisplayed()
         composeRule.onNodeWithText("Brush with left hand").assertIsDisplayed()
         composeRule.onNodeWithText("Side Quest · Coordination").assertIsDisplayed()
     }
@@ -190,7 +190,7 @@ class Phase9To14UiTest {
             }
         }
 
-        composeRule.onNodeWithText("Evolution · Multi-Dimensional Stats").assertIsDisplayed()
+        composeRule.onNodeWithText("Chronicle").assertIsDisplayed()
         composeRule.onNodeWithText("Records by Area (Real Logs Only)").assertIsDisplayed()
     }
 }

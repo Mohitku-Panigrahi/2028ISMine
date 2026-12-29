@@ -440,7 +440,7 @@ fun AvatarScannerCanvas(
     }
 }
 
-private fun resolveFillColor(mode: AnatomyMapOverlayMode, summary: BodyZoneSummary?): Color =
+internal fun resolveFillColor(mode: AnatomyMapOverlayMode, summary: BodyZoneSummary?): Color =
     if (mode == AnatomyMapOverlayMode.TRAINING_LOAD) {
         when (summary?.loadState ?: TrainingLoadState.NO_DATA) {
             TrainingLoadState.NO_DATA -> Color(0xFF334155)

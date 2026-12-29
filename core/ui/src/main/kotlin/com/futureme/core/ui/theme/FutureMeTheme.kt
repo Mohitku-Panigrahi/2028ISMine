@@ -19,22 +19,36 @@ import androidx.compose.ui.unit.sp
 import com.futureme.core.ui.R
 
 object FutureMeColors {
-    val VoidObsidian = Color(0xFF06070B)
-    val VoidPanel = Color(0xFF0E1019)
-    val GlassSurface = Color(0xCC131624)
-    val Night = Color(0xFF0B0D14)
-    val Obsidian = Color(0xFF06070B)
-    val Panel = Color(0xFF10131F)
-    val Paper = Color(0xFFF1F5F9)
-    val Signal = Color(0xFFF59E0B)       // Forged Gold
-    val Promise = Color(0xFF22D3EE)      // Tactical Cyan
-    val Rest = Color(0xFFA78BFA)         // Electric Violet
-    val DarkCrimson = Color(0xFFE11D48)  // Ember Crimson
-    val EmeraldGlow = Color(0xFF10B981)
-    val MutedSlate = Color(0xFF94A3B8)
+    val VoidObsidian = Color(0xFF0A0C0B)
+    val VoidPanel = Color(0xFF121614)
+    val GlassSurface = Color(0xCC141816)
+    val Night = Color(0xFF0D110F)
+    val Obsidian = Color(0xFF0A0C0B)
+    val Panel = Color(0xFF141816)
+    val Paper = Color(0xFFE8E0CE)
+    val Signal = Color(0xFFD4A359)       // Gold Smoke Flare
+    val Promise = Color(0xFF34D399)      // Green Signal Flare
+    val Rest = Color(0xFF5EEAD4)         // ODM / Titan-Eye Teal
+    val DarkCrimson = Color(0xFFDC2626)  // Crimson Flare
+    val EmeraldGlow = Color(0xFF2D6A4F)  // Scout Emerald
+    val MutedSlate = Color(0xFF9BA69B)
     val LightPanel = Color(0xFFFFFFFF)
     val LightInk = Color(0xFF14213D)
     val LightSecondaryInk = Color(0xFF475569)
+}
+
+object AotColors {
+    val SurveyObsidian = Color(0xFF0A0C0B)
+    val GunmetalPanel = Color(0xCC141816)
+    val SteelSurface = Color(0xFF1C221F)
+    val SteelHairline = Color(0xFF425049)
+    val Parchment = Color(0xFFE8E0CE)
+    val MutedSage = Color(0xFF9BA69B)
+    val ScoutEmerald = Color(0xFF2D6A4F)
+    val GreenFlare = Color(0xFF34D399)
+    val GoldFlare = Color(0xFFD4A359)
+    val CrimsonFlare = Color(0xFFDC2626)
+    val TitanEyeCyan = Color(0xFF5EEAD4)
 }
 
 private val FutureMeDarkScheme = darkColorScheme(
@@ -48,9 +62,9 @@ private val FutureMeDarkScheme = darkColorScheme(
     onBackground = FutureMeColors.Paper,
     surface = FutureMeColors.VoidPanel,
     onSurface = FutureMeColors.Paper,
-    surfaceVariant = Color(0xFF181C2E),
+    surfaceVariant = AotColors.SteelSurface,
     onSurfaceVariant = FutureMeColors.MutedSlate,
-    outline = FutureMeColors.Paper.copy(alpha = 0.12f),
+    outline = AotColors.SteelHairline,
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005)
 )
@@ -82,12 +96,48 @@ val BodyFontFamily = FontFamily(
 )
 
 val FutureMeTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 42.sp,
+        lineHeight = 48.sp,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displayMedium = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    displaySmall = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.3).sp
+    ),
     headlineMedium = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 25.sp,
         lineHeight = 31.sp,
         letterSpacing = (-0.3).sp
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 27.sp
     ),
     titleLarge = TextStyle(
         fontFamily = DisplayFontFamily,
@@ -100,6 +150,13 @@ val FutureMeTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleSmall = TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontFeatureSettings = "tnum"
     ),
     bodyLarge = TextStyle(
@@ -116,12 +173,35 @@ val FutureMeTypography = Typography(
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum"
     ),
+    bodySmall = TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
+    ),
     labelLarge = TextStyle(
         fontFamily = BodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelMedium = TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.5.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelSmall = TextStyle(
+        fontFamily = BodyFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.6.sp,
         fontFeatureSettings = "tnum"
     )
 )

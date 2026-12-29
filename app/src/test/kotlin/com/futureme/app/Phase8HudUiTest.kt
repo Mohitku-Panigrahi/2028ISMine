@@ -7,8 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.futureme.app.ui.TodayOverviewScreen
@@ -105,9 +108,10 @@ class Phase8HudUiTest {
             }
         }
 
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("SPARTAN · 62%"))
         composeRule.onNodeWithText("SPARTAN · 62%").assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("+10"))
-        composeRule.onNodeWithText("+10").assertIsDisplayed().performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("NEXT ACTION"))
+        composeRule.onAllNodesWithText("+10").onFirst().assertIsDisplayed().performClick()
         assertEquals(10.0, quickStepDelta, 1e-6)
 
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("8,900"))

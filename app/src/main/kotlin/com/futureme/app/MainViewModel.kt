@@ -11,8 +11,13 @@ import com.futureme.core.data.reminders.ReminderEvaluationWorker
 import com.futureme.core.domain.ActivityRepository
 import com.futureme.core.domain.BackupRepository
 import com.futureme.core.domain.BodyAnatomyAnalyzer
+import com.futureme.core.domain.BodySorenessAndStatsEngine
+import com.futureme.core.domain.BookAndBenchmarksEngine
 import com.futureme.core.domain.ChallengeRepository
 import com.futureme.core.domain.CharacterEvolutionEngine
+import com.futureme.core.domain.DailyBriefingEngine
+import com.futureme.core.domain.DuelEngine
+import com.futureme.core.domain.DuelProjectionRepository
 import com.futureme.core.domain.EventRepository
 import com.futureme.core.domain.ExerciseCatalog
 import com.futureme.core.domain.HealthConnectPort
@@ -34,22 +39,33 @@ import com.futureme.core.domain.WarriorHudUseCase
 import com.futureme.core.intelligence.IntelligenceOrchestrator
 import com.futureme.core.model.ActivityCategory
 import com.futureme.core.model.ActivityRecord
+import com.futureme.core.model.BodyMeasurementRecord
+import com.futureme.core.model.BodyStatsSummary
 import com.futureme.core.model.BodyZone
 import com.futureme.core.model.BodyZoneSummary
+import com.futureme.core.model.BookDayPage
+import com.futureme.core.model.BookReflectionRecord
 import com.futureme.core.model.Challenge
 import com.futureme.core.model.ChallengeDifficulty
 import com.futureme.core.model.ChallengeStatus
 import com.futureme.core.model.CharacterProfileState
+import com.futureme.core.model.ComparableBenchmarkRecord
+import com.futureme.core.model.DailyBriefing
+import com.futureme.core.model.DayDuelSummary
 import com.futureme.core.model.EventEnvelope
 import com.futureme.core.model.EventPayload
 import com.futureme.core.model.EventSource
 import com.futureme.core.model.EventType
+import com.futureme.core.model.EvolutionOverview
 import com.futureme.core.model.HealthSdkAvailability
 import com.futureme.core.model.IntelligenceSnapshot
+import com.futureme.core.model.LaunchGateState
 import com.futureme.core.model.MeasurementType
+import com.futureme.core.model.MomentumSummary
 import com.futureme.core.model.MovementPattern
 import com.futureme.core.model.MuscleBalanceSummary
 import com.futureme.core.model.MuscleGroup
+import com.futureme.core.model.MuscleSorenessRecord
 import com.futureme.core.model.NextActionRecommendation
 import com.futureme.core.model.PersonaMode
 import com.futureme.core.model.PersonaPreference
@@ -60,11 +76,13 @@ import com.futureme.core.model.ReadinessAssessment
 import com.futureme.core.model.ReconciledTimerState
 import com.futureme.core.model.RecoveryCheckIn
 import com.futureme.core.model.ReminderRule
+import com.futureme.core.model.RestReason
 import com.futureme.core.model.ReverseTargetAnalysis
 import com.futureme.core.model.TechniqueItem
 import com.futureme.core.model.TimerSession
 import com.futureme.core.model.TimerState
 import com.futureme.core.model.WarriorHudSummary
+import com.futureme.core.model.WorkedAndSoreSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +93,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -84,7 +103,28 @@ data class ChallengeWithAnalysis(
     val analysis: ReverseTargetAnalysis
 )
 
+data class FirstLaunchMissionDraft(
+    val title: String,
+    val description: String,
+    val category: ActivityCategory,
+    val measurementType: MeasurementType,
+    val unitLabel: String,
+    val targetQuantity: Double,
+    val durationDays: Long,
+    val startingTarget: Double,
+    val legendTarget: Double? = null,
+    val legendLabel: String? = null
+)
+
+data class UpgradeMissionTargetUpdate(
+    val challengeId: String,
+    val startingTarget: Double,
+    val legendTarget: Double? = null,
+    val legendLabel: String? = null
+)
+
 data class FutureMeUiModel(
+    val isHydrating: Boolean = false,
     val challenges: List<ChallengeWithAnalysis> = emptyList(),
     val timeline: List<ActivityRecord> = emptyList(),
     val activeTimer: ReconciledTimerState? = null,
@@ -106,6 +146,15 @@ data class FutureMeUiModel(
     val healthPermissionsGranted: Boolean = false,
     val eventCount: Int = 0,
     val preferences: UserPreferences = UserPreferences(),
+    val launchGateState: LaunchGateState = LaunchGateState.READY,
+    val dailyBriefing: DailyBriefing? = null,
+    val todayDuelSummary: DayDuelSummary? = null,
+    val momentumSummary: MomentumSummary? = null,
+    val workedAndSoreSummary: WorkedAndSoreSummary? = null,
+    val bodyStatsSummary: BodyStatsSummary? = null,
+    val evolutionOverview: EvolutionOverview? = null,
+    val bookPages: List<BookDayPage> = emptyList(),
+    val benchmarks: List<ComparableBenchmarkRecord> = emptyList(),
     val statusBanner: String? = null
 )
 
@@ -116,6 +165,7 @@ class MainViewModel @Inject constructor(
     activityRepository: ActivityRepository,
     recoveryRepository: RecoveryRepository,
     techniqueRepository: TechniqueRepository,
+    duelProjectionRepository: DuelProjectionRepository,
     private val reminderRepository: ReminderRepository,
     private val timerRepository: TimerRepository,
     private val backupRepository: BackupRepository,
@@ -132,11 +182,16 @@ class MainViewModel @Inject constructor(
     private val intelligenceOrchestrator: IntelligenceOrchestrator,
     private val warriorHudUseCase: WarriorHudUseCase,
     private val bodyAnatomyAnalyzer: BodyAnatomyAnalyzer,
-    private val ladderWorkoutCalculator: LadderWorkoutCalculator
+    private val ladderWorkoutCalculator: LadderWorkoutCalculator,
+    private val duelEngine: DuelEngine,
+    private val dailyBriefingEngine: DailyBriefingEngine,
+    private val bodySorenessAndStatsEngine: BodySorenessAndStatsEngine,
+    private val bookAndBenchmarksEngine: BookAndBenchmarksEngine
 ) : ViewModel() {
 
     private val statusBanner = MutableStateFlow<String?>(null)
     private val healthPermissionsGrantedFlow = MutableStateFlow(false)
+    private var lastAutoLockKey: String? = null
 
     init {
         refreshHealthStatus()
@@ -159,15 +214,25 @@ class MainViewModel @Inject constructor(
         preferencesDataStore.preferences,
         statusBanner
     ) { challenges, timeline, events, prefs, banner ->
-        BaseDataTuple(challenges, timeline, events.size, prefs, banner)
+        BaseDataTuple(challenges, timeline, events, prefs, banner)
+    }
+
+    private val projectionsFlow = combine(
+        duelProjectionRepository.observeSorenessLogs(),
+        duelProjectionRepository.observeBodyMeasurements(),
+        duelProjectionRepository.observeBookReflections(),
+        duelProjectionRepository.observeBenchmarks()
+    ) { sorenessLogs, measurements, reflections, benchmarks ->
+        ProjectionTuple(sorenessLogs, measurements, reflections, benchmarks)
     }
 
     private val extraDataFlow = combine(
         recoveryRepository.observeLatestCheckIn(),
         techniqueRepository.observeTechniques(),
-        reminderRepository.observeReminderRules()
-    ) { latestCheckIn, techniques, reminders ->
-        ExtraDataTuple(latestCheckIn, techniques, reminders)
+        reminderRepository.observeReminderRules(),
+        projectionsFlow
+    ) { latestCheckIn, techniques, reminders, proj ->
+        ExtraDataTuple(latestCheckIn, techniques, reminders, proj)
     }
 
     val uiState: StateFlow<FutureMeUiModel> = combine(
@@ -289,7 +354,84 @@ class MainViewModel @Inject constructor(
             isRestModeToday = isRestToday
         )
 
+        val launchGateState = dailyBriefingEngine.resolveLaunchGateState(
+            hasExistingData = base.events.isNotEmpty() || base.challenges.isNotEmpty(),
+            onboardingCompleted = base.preferences.onboardingCompleted,
+            upgradeSetupCompleted = base.preferences.upgradeSetupCompleted,
+            lastBriefingDateIso = base.preferences.lastBriefingDateIso,
+            today = today
+        )
+        val dailyBriefing = if (launchGateState == LaunchGateState.DAILY_BRIEFING) {
+            dailyBriefingEngine.buildBriefing(
+                events = base.events,
+                today = today,
+                nowTime = LocalTime.now(),
+                zoneId = ZoneId.systemDefault(),
+                personaMode = activePersona,
+                isRestModeToday = isRestToday,
+                harshLanguageDisabled = base.preferences.harshLanguageDisabled
+            )
+        } else {
+            null
+        }
+
+        val todayDuelSummary = duelEngine.evaluateDay(
+            events = base.events,
+            targetDate = today,
+            today = today,
+            zoneId = ZoneId.systemDefault()
+        )
+        val momentumSummary = duelEngine.evaluateMomentum(
+            events = base.events,
+            today = today,
+            zoneId = ZoneId.systemDefault()
+        )
+
+        val autoLockKey = "$todayIso:${base.events.size}"
+        if (autoLockKey != lastAutoLockKey && launchGateState == LaunchGateState.READY) {
+            val missingLocks = duelEngine.buildMissingLockEvents(
+                events = base.events,
+                targetDate = today,
+                nowUtc = nowUtc,
+                zoneId = ZoneId.systemDefault()
+            )
+            if (missingLocks.isNotEmpty()) {
+                lastAutoLockKey = autoLockKey
+                viewModelScope.launch {
+                    eventRepository.appendEvents(missingLocks)
+                }
+            }
+        }
+
+        val proj = extra.projections
+        val todaySoreness = proj.sorenessLogs.firstOrNull { it.dateIso == todayIso }
+        val workedAndSoreSummary = bodySorenessAndStatsEngine.analyzeWorkedAndSore(
+            activities = base.timeline,
+            challenges = base.challenges,
+            latestSoreness = todaySoreness,
+            today = today,
+            zoneId = ZoneId.systemDefault()
+        )
+        val bodyStatsSummary = bodySorenessAndStatsEngine.computeBodyStats(proj.bodyMeasurements)
+        val evolutionOverview = bookAndBenchmarksEngine.buildEvolutionOverview(
+            activities = base.timeline,
+            challenges = base.challenges,
+            benchmarks = proj.benchmarks,
+            events = base.events,
+            today = today,
+            zoneId = ZoneId.systemDefault()
+        )
+        val bookPages = bookAndBenchmarksEngine.buildBookPages(
+            events = base.events,
+            activities = base.timeline,
+            reflections = proj.bookReflections,
+            sorenessLogs = proj.sorenessLogs,
+            today = today,
+            zoneId = ZoneId.systemDefault()
+        )
+
         FutureMeUiModel(
+            isHydrating = false,
             challenges = challengeAnalyses,
             timeline = base.timeline,
             activeTimer = reconciledTimer,
@@ -309,14 +451,23 @@ class MainViewModel @Inject constructor(
             eligibleReminderNudge = eligibleReminder,
             healthSdkAvailability = healthConnectPort.checkSdkAvailability(),
             healthPermissionsGranted = hcGranted,
-            eventCount = base.eventCount,
+            eventCount = base.events.size,
             preferences = base.preferences,
+            launchGateState = launchGateState,
+            dailyBriefing = dailyBriefing,
+            todayDuelSummary = todayDuelSummary,
+            momentumSummary = momentumSummary,
+            workedAndSoreSummary = workedAndSoreSummary,
+            bodyStatsSummary = bodyStatsSummary,
+            evolutionOverview = evolutionOverview,
+            bookPages = bookPages,
+            benchmarks = proj.benchmarks,
             statusBanner = base.statusBanner
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = FutureMeUiModel()
+        initialValue = FutureMeUiModel(isHydrating = true)
     )
 
     fun createChallenge(
@@ -367,7 +518,10 @@ class MainViewModel @Inject constructor(
         challengeId: String,
         newTarget: Double?,
         newDeadlineIso: String?,
-        newSafeCap: Double?
+        newSafeCap: Double?,
+        startingTarget: Double? = null,
+        legendTarget: Double? = null,
+        legendLabel: String? = null
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
@@ -383,11 +537,74 @@ class MainViewModel @Inject constructor(
                         challengeId = challengeId,
                         targetQuantity = newTarget?.takeIf { it > 0.0 },
                         deadlineDateIso = newDeadlineIso?.takeIf { it.isNotBlank() },
-                        maxSafeDailyCap = newSafeCap?.takeIf { it > 0.0 }
+                        maxSafeDailyCap = newSafeCap?.takeIf { it > 0.0 },
+                        startingTarget = startingTarget?.takeIf { it > 0.0 },
+                        legendTarget = legendTarget?.takeIf { it > 0.0 },
+                        legendLabel = legendLabel?.takeIf { it.isNotBlank() }
                     )
                 )
             )
-            statusBanner.value = "Challenge updated."
+            statusBanner.value = "Mission updated."
+        }
+    }
+
+    fun activateCountToday(challengeId: String) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val existingEvents = eventRepository.getAllEvents()
+            val enableEvent = EventEnvelope(
+                id = UUID.randomUUID().toString(),
+                eventType = EventType.CHALLENGE_UPDATED,
+                occurredAtUtc = now,
+                recordedAtUtc = now,
+                zoneId = zone.id,
+                source = EventSource.MANUAL,
+                payload = EventPayload.ChallengeUpdated(
+                    challengeId = challengeId,
+                    countTodayEnabled = true
+                )
+            )
+            val locks = duelEngine.buildMissingLockEvents(
+                events = existingEvents + enableEvent,
+                targetDate = today,
+                nowUtc = now,
+                zoneId = zone
+            )
+            eventRepository.appendEvents(listOf(enableEvent) + locks)
+            statusBanner.value = "Mission now counts toward today's duel."
+        }
+    }
+
+    fun markRestDay(challengeId: String? = null, reason: RestReason = RestReason.PLANNED_REST) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val todayIso = LocalDate.now(zone).toString()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.REST_DAY_MARKED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.RestDayMarked(
+                        dateIso = todayIso,
+                        challengeId = challengeId,
+                        reason = reason
+                    )
+                )
+            )
+            if (challengeId == null) {
+                preferencesDataStore.setRestModeDate(todayIso)
+            }
+            statusBanner.value = if (challengeId == null) {
+                "Rest day recorded without loss."
+            } else {
+                "Mission rest recorded for today."
+            }
         }
     }
 
@@ -400,6 +617,27 @@ class MainViewModel @Inject constructor(
             newDeadlineIso = newDeadline,
             newSafeCap = null
         )
+    }
+
+    fun deleteChallenge(challengeId: String) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.CHALLENGE_STATUS_CHANGED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = ZoneId.systemDefault().id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.ChallengeStatusChanged(
+                        challengeId = challengeId,
+                        newStatus = ChallengeStatus.DELETED
+                    )
+                )
+            )
+            statusBanner.value = "Mission deleted."
+        }
     }
 
     fun setChallengeStatus(challengeId: String, status: ChallengeStatus) {
@@ -495,7 +733,7 @@ class MainViewModel @Inject constructor(
     }
 
     fun correctActivity(activityId: String, correctedQuantity: Double, reason: String?) {
-        if (correctedQuantity <= 0.0) return
+        if (correctedQuantity < 0.0) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             eventRepository.appendEvent(
@@ -513,7 +751,53 @@ class MainViewModel @Inject constructor(
                     )
                 )
             )
-            statusBanner.value = "Correction event recorded."
+            statusBanner.value = if (correctedQuantity <= 0.0) "Log removed." else "Log updated."
+        }
+    }
+
+    fun stepDownChallenge(challenge: Challenge, decrement: Double) {
+        if (decrement <= 0.0) return
+        viewModelScope.launch {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val now = System.currentTimeMillis()
+            val todayLogs = uiState.value.timeline
+                .filter {
+                    !it.isSuperseded &&
+                        it.challengeId == challenge.id &&
+                        it.quantity > 0.0 &&
+                        TimezoneDateRange.toLocalDate(it.occurredAtUtc, it.zoneId) == today
+                }
+                .sortedByDescending { it.occurredAtUtc }
+
+            var remaining = decrement
+            val corrections = mutableListOf<EventEnvelope>()
+            for (record in todayLogs) {
+                if (remaining <= 0.0) break
+                val nextQty = (record.quantity - remaining).coerceAtLeast(0.0)
+                val subtracted = record.quantity - nextQty
+                if (subtracted > 0.0) {
+                    corrections += EventEnvelope(
+                        id = UUID.randomUUID().toString(),
+                        eventType = EventType.ACTIVITY_CORRECTED,
+                        occurredAtUtc = now,
+                        recordedAtUtc = now,
+                        zoneId = zone.id,
+                        source = EventSource.MANUAL,
+                        payload = EventPayload.ActivityCorrected(
+                            activityId = record.id,
+                            correctedQuantity = nextQty,
+                            reason = "Quick step -${decrement.toInt()}"
+                        )
+                    )
+                    remaining -= subtracted
+                }
+            }
+            if (corrections.isNotEmpty()) {
+                eventRepository.appendEvents(corrections)
+                val adjusted = (decrement - remaining).toInt().coerceAtLeast(1)
+                statusBanner.value = "Adjusted -$adjusted ${challenge.unitLabel}."
+            }
         }
     }
 
@@ -600,8 +884,28 @@ class MainViewModel @Inject constructor(
     fun toggleRestModeToday() {
         viewModelScope.launch {
             val todayIso = LocalDate.now().toString()
-            val next = if (uiState.value.isRestModeToday) null else todayIso
+            val turningOn = !uiState.value.isRestModeToday
+            val next = if (turningOn) todayIso else null
             preferencesDataStore.setRestModeDate(next)
+            if (turningOn) {
+                val now = System.currentTimeMillis()
+                val zone = ZoneId.systemDefault()
+                eventRepository.appendEvent(
+                    EventEnvelope(
+                        id = UUID.randomUUID().toString(),
+                        eventType = EventType.REST_DAY_MARKED,
+                        occurredAtUtc = now,
+                        recordedAtUtc = now,
+                        zoneId = zone.id,
+                        source = EventSource.MANUAL,
+                        payload = EventPayload.RestDayMarked(
+                            dateIso = todayIso,
+                            challengeId = null,
+                            reason = RestReason.PLANNED_REST
+                        )
+                    )
+                )
+            }
             statusBanner.value = if (next != null) {
                 "Rest Mode active for today."
             } else {
@@ -663,6 +967,10 @@ class MainViewModel @Inject constructor(
 
     fun setGamificationHudEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesDataStore.setGamificationHudEnabled(enabled) }
+    }
+
+    fun setAotSurveyHudEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesDataStore.setAotSurveyHudEnabled(enabled) }
     }
 
     fun setDailyStepGoal(goal: Long) {
@@ -858,17 +1166,261 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun completeFirstLaunchSetup(
+        personaPreference: PersonaPreference,
+        drafts: List<FirstLaunchMissionDraft>
+    ) {
+        val validDrafts = drafts
+            .filter { it.title.isNotBlank() && it.targetQuantity > 0.0 && it.durationDays > 0L && it.startingTarget > 0.0 }
+            .take(3)
+        if (validDrafts.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val createdEvents = validDrafts.map { draft ->
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.CHALLENGE_CREATED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.ChallengeCreated(
+                        challengeId = UUID.randomUUID().toString(),
+                        title = draft.title.trim(),
+                        description = draft.description.trim(),
+                        category = draft.category,
+                        measurementType = draft.measurementType,
+                        unitLabel = draft.unitLabel.ifBlank { "units" },
+                        targetQuantity = draft.targetQuantity,
+                        startDateIso = today.toString(),
+                        deadlineDateIso = today.plusDays(draft.durationDays - 1L).toString(),
+                        difficulty = ChallengeDifficulty.MODERATE,
+                        startingTarget = draft.startingTarget,
+                        legendTarget = draft.legendTarget?.takeIf { it > 0.0 },
+                        legendLabel = draft.legendLabel?.takeIf { it.isNotBlank() },
+                        countTodayEnabled = false
+                    )
+                )
+            }
+            eventRepository.appendEvents(createdEvents)
+            preferencesDataStore.completeFirstLaunch(personaPreference, today.toString())
+            statusBanner.value = "Setup complete. Your duel begins tomorrow."
+        }
+    }
+
+    fun completeUpgradeSetup(
+        personaPreference: PersonaPreference,
+        updates: List<UpgradeMissionTargetUpdate>
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val updateEvents = updates.mapNotNull { u ->
+                if (u.startingTarget <= 0.0) return@mapNotNull null
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.CHALLENGE_UPDATED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.ChallengeUpdated(
+                        challengeId = u.challengeId,
+                        startingTarget = u.startingTarget,
+                        legendTarget = u.legendTarget?.takeIf { it > 0.0 },
+                        legendLabel = u.legendLabel?.takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+            if (updateEvents.isNotEmpty()) {
+                eventRepository.appendEvents(updateEvents)
+            }
+            preferencesDataStore.completeUpgradeSetup(personaPreference, today.toString())
+            statusBanner.value = "2028ISMINE v0.2 setup saved."
+        }
+    }
+
+    fun dismissDailyBriefing() {
+        viewModelScope.launch {
+            preferencesDataStore.markBriefingShown(LocalDate.now().toString())
+        }
+    }
+
+    fun setHarshLanguageDisabled(disabled: Boolean) {
+        viewModelScope.launch {
+            preferencesDataStore.setHarshLanguageDisabled(disabled)
+        }
+    }
+
+    fun logMorningSoreness(
+        zoneScores: Map<BodyZone, Int>,
+        hasSharpOrJointPain: Boolean,
+        hasSwelling: Boolean,
+        hasDarkUrine: Boolean
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val todayIso = LocalDate.now(zone).toString()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.MUSCLE_SORENESS_LOGGED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.MuscleSorenessLogged(
+                        dateIso = todayIso,
+                        zoneScores = zoneScores.mapValues { (_, v) -> v.coerceIn(0, 3) },
+                        hasSharpOrJointPain = hasSharpOrJointPain,
+                        hasSwelling = hasSwelling,
+                        hasDarkUrine = hasDarkUrine
+                    )
+                )
+            )
+            statusBanner.value = if (hasDarkUrine || hasSharpOrJointPain || hasSwelling) {
+                "Urgent care advisory triggered — please pause training and consult a doctor."
+            } else {
+                "Morning soreness check-in saved."
+            }
+        }
+    }
+
+    fun confirmSorenessRestForMissions(missionIds: List<String>) {
+        val unique = missionIds.distinct()
+        if (unique.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            val todayIso = LocalDate.now(zone).toString()
+            val restEvents = unique.map { chId ->
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.REST_DAY_MARKED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.RestDayMarked(
+                        dateIso = todayIso,
+                        challengeId = chId,
+                        reason = RestReason.SORENESS
+                    )
+                )
+            }
+            eventRepository.appendEvents(restEvents)
+            statusBanner.value = "Confirmed soreness rest for ${unique.size} mission${if (unique.size == 1) "" else "s"}."
+        }
+    }
+
+    fun logBodyMeasurement(weightKg: Double?, heightCm: Double?) {
+        val validW = weightKg?.takeIf { it in 20.0..350.0 }
+        val validH = heightCm?.takeIf { it in 80.0..260.0 }
+        if (validW == null && validH == null) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.BODY_MEASUREMENT_LOGGED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.BodyMeasurementLogged(
+                        measurementId = UUID.randomUUID().toString(),
+                        dateIso = LocalDate.now(zone).toString(),
+                        weightKg = validW,
+                        heightCm = validH
+                    )
+                )
+            )
+            statusBanner.value = "Local body measurement saved."
+        }
+    }
+
+    fun saveBookReflection(dateIso: String, reflectionText: String) {
+        if (reflectionText.isBlank()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.BOOK_REFLECTION_SAVED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.BookReflectionSaved(
+                        dateIso = dateIso,
+                        reflectionText = reflectionText.trim()
+                    )
+                )
+            )
+            statusBanner.value = "Book reflection saved for $dateIso."
+        }
+    }
+
+    fun recordComparableBenchmark(
+        challengeId: String?,
+        title: String,
+        category: ActivityCategory,
+        scoreValue: Double,
+        unitLabel: String,
+        conditionNote: String?
+    ) {
+        if (title.isBlank() || scoreValue <= 0.0) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+            eventRepository.appendEvent(
+                EventEnvelope(
+                    id = UUID.randomUUID().toString(),
+                    eventType = EventType.COMPARABLE_BENCHMARK_LOGGED,
+                    occurredAtUtc = now,
+                    recordedAtUtc = now,
+                    zoneId = zone.id,
+                    source = EventSource.MANUAL,
+                    payload = EventPayload.ComparableBenchmarkLogged(
+                        benchmarkId = UUID.randomUUID().toString(),
+                        challengeId = challengeId,
+                        title = title.trim(),
+                        category = category,
+                        scoreValue = scoreValue,
+                        unitLabel = unitLabel.ifBlank { "units" },
+                        conditionNote = conditionNote?.takeIf { it.isNotBlank() }
+                    )
+                )
+            )
+            statusBanner.value = "Comparable benchmark recorded."
+        }
+    }
+
     private data class BaseDataTuple(
         val challenges: List<Challenge>,
         val timeline: List<ActivityRecord>,
-        val eventCount: Int,
+        val events: List<EventEnvelope>,
         val preferences: UserPreferences,
         val statusBanner: String?
+    )
+
+    private data class ProjectionTuple(
+        val sorenessLogs: List<MuscleSorenessRecord>,
+        val bodyMeasurements: List<BodyMeasurementRecord>,
+        val bookReflections: List<BookReflectionRecord>,
+        val benchmarks: List<ComparableBenchmarkRecord>
     )
 
     private data class ExtraDataTuple(
         val latestCheckIn: RecoveryCheckIn?,
         val techniques: List<TechniqueItem>,
-        val reminderRules: List<ReminderRule>
+        val reminderRules: List<ReminderRule>,
+        val projections: ProjectionTuple
     )
 }

@@ -1,14 +1,15 @@
-# Third-Party Notices & Open Asset Licenses
+# Third-Party Notices & Asset Provenance — 2028ISMINE
 
-## 1. Interactive Anatomy SVG Paths (`vulovix/body-muscles`)
-- **Repository:** https://github.com/vulovix/body-muscles
-- **Commit:** `15c8085ee97cb94c51f92c75224416b15f955b5c`
-- **License:** Apache License, Version 2.0 (`http://www.apache.org/licenses/LICENSE-2.0`)
-- **Usage:** Anterior (Front) and Posterior (Back) anatomical muscle vector path definitions adapted for native Jetpack Compose `Canvas` rendering in **The Forge** (`AnatomySvgData.kt`). Preserves left/right anatomical path granularity mapped cleanly to `BodyZone` categories.
+## 1. 2D Anatomical Map
+- **vulovix/body-muscles** (`core/ui/src/main/kotlin/com/futureme/core/ui/components/AnatomySvgData.kt`)
+- **License:** Apache License 2.0 ([https://github.com/vulovix/body-muscles](https://github.com/vulovix/body-muscles)), commit `15c8085ee97cb94c51f92c75224416b15f955b5c`.
 
-## 2. Fonts
-- **Space Grotesk** & **Inter** (`core/ui/src/main/res/font/`) — SIL Open Font License 1.1 (`OFL-1.1`), sourced from Google Fonts / Fontsource static TTF builds.
-
-## 3. Hero & Atmospheric Background Imagery
-- **`bg_alter_ego_warrior.webp`** — Sourced from Pixabay (`https://pixabay.com/illustrations/ninja-warrior-fighter-katana-scifi-8277677/`), Pixabay Content License (free for commercial & non-commercial use).
-- **`bg_blood_moon.webp`** — Sourced from Pixabay (`https://pixabay.com/illustrations/blood-moon-red-moon-lunar-eclipse-9338278/`), Pixabay Content License (free for commercial & non-commercial use).
+## 2. Typography & Visuals
+- **Space Grotesk & Inter:** SIL Open Font License 1.1.
+- **Atmospheric Artwork:** Bundled WebP visuals (no raw personal photographs from `Images/` bundled).
+- **Survey Corps / AOT Theme Backdrops (`aot_bg_*.webp`, personal device builds):**
+  - `aot_bg_command_levi.webp`: Wallhaven `m93vg9` (linked ArtStation `gJXR2E`)
+  - `aot_bg_sortie_titan.webp`: Wallhaven `vq9g5m`
+  - `aot_bg_rumbling_push.webp`: *The Rumbling* by Max Liu (`artstation.com/artwork/LevGQK`)
+  - `aot_bg_victory_dawn.webp`: Wallhaven `4d6mzl`
+  - `aot_bg_barracks_gear.webp`: *3D ODM Gear* by Tingwei Liu (`artstation.com/artwork/WXbv1E`)

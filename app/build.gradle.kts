@@ -46,6 +46,9 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.jvmArgs("-Xmx2048m")
+        }
     }
 }
 

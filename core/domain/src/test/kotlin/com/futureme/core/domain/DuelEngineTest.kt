@@ -2,6 +2,7 @@ package com.futureme.core.domain
 
 import com.futureme.core.model.ActivityCategory
 import com.futureme.core.model.ChallengeDifficulty
+import com.futureme.core.model.ChallengeStatus
 import com.futureme.core.model.DayResult
 import com.futureme.core.model.EventEnvelope
 import com.futureme.core.model.EventPayload
@@ -553,5 +554,39 @@ class DuelEngineTest {
         )
         val lockedSummary = engine.evaluateDay(creationDayEvents, targetDate = today, today = today, zoneId = zone)
         assertEquals(14.0, lockedSummary.missionStates.single().savedRivalTarget, 0.001)
+    }
+
+    @Test
+    fun `deleted challenge is excluded from duel evaluation and momentum earns and consumes shields cleanly`() {
+        val start = LocalDate.of(2026, 12, 1)
+        val today = start.plusDays(9L)
+        val events = mutableListOf(
+            createChallengeEvent(id = "ch-1", createdDate = start, startingTarget = 10.0, countToday = true),
+            createChallengeEvent(id = "ch-del", createdDate = start, startingTarget = 10.0, countToday = true),
+            EventEnvelope(
+                id = "ev-del",
+                sequenceOrder = 100L,
+                eventType = EventType.CHALLENGE_STATUS_CHANGED,
+                occurredAtUtc = epochAt(start, 9),
+                recordedAtUtc = epochAt(start, 9),
+                zoneId = zone.id,
+                source = EventSource.MANUAL,
+                payload = EventPayload.ChallengeStatusChanged("ch-del", ChallengeStatus.DELETED)
+            )
+        )
+        // Win days 0..6 (7 consecutive wins -> earns 1 shield)
+        for (i in 0L..6L) {
+            events += activityEvent(seq = 200L + i, challengeId = "ch-1", occurredDate = start.plusDays(i), quantity = 12.0)
+        }
+        // Day 7 missed (should consume 1 shield and preserve momentum = 7!)
+        // Day 8 won -> momentum becomes 8!
+        events += activityEvent(seq = 300L, challengeId = "ch-1", occurredDate = start.plusDays(8L), quantity = 12.0)
+
+        val todayEval = engine.evaluateDay(events, targetDate = today, today = today, zoneId = zone)
+        assertEquals(listOf("ch-1"), todayEval.missionStates.map { it.challenge.id })
+
+        val momentum = engine.evaluateMomentum(events, today = today, zoneId = zone)
+        assertEquals(8, momentum.currentMomentumDays)
+        assertEquals(0, momentum.shieldsAvailable)
     }
 }
